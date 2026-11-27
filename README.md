@@ -55,9 +55,21 @@ Na aba **Variables** (não são segredo):
 | `FIREBASE_AUTH_DOMAIN` | `authDomain` do passo 2 |
 | `FIREBASE_PROJECT_ID` | `projectId` do passo 2 |
 
+### 4b) Chave fixa do APK (opcional, recomendado se for usar o APK)
+Sem isso, cada publicação gera uma chave nova e o APK instalado mostra a barra de endereço até você reinstalar. Com a chave fixa isso não acontece. Gere **uma vez**, no seu computador (precisa do Java):
+
+```bash
+keytool -genkeypair -alias couplebank -keyalg RSA -keysize 2048 -validity 10000 \
+  -keystore chave.jks -storepass SUA_SENHA -keypass SUA_SENHA -dname "CN=Couple Bank, O=Casal, C=BR"
+base64 -w0 chave.jks      # copie a saída
+```
+Cadastre dois **Secrets**: `KEYSTORE_B64` (a saída do `base64`) e `KEYSTORE_PASSWORD` (a sua senha). **Nunca** coloque o arquivo `chave.jks` no repositório.
+
 ### 5) Publicar
 **Actions → "Couple Bank - publicar e gerar APK" → Run workflow.** Leva uns 2 a 5 minutos.
 No fim, o **endereço do app** aparece no *Resumo* da execução, e o **APK** em *Artifacts*.
+
+Para atualizações só do site (sem montar o APK, bem mais rápido), rode o fluxo desmarcando **"Gerar também o APK"**. Isso exige a chave fixa do passo 4b.
 
 ### 6) Liberar o login (obrigatório, só uma vez)
 No Firebase: **Authentication → Settings → Authorized domains → Add domain** e adicione o endereço do app, **sem** `https://` (por exemplo `couple-bank.seu-usuario.workers.dev`). Sem isso o Google recusa o login.
