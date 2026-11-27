@@ -1,0 +1,120 @@
+# Couple Bank
+
+Controle financeiro **para o casal**: o que entra, o que sai e quanto sobra em cada mês. Cada pessoa entra com a própria conta Google, e o app mostra a visão individual ou a do casal.
+
+Este repositório é um **modelo (template)**: você cria a sua própria cópia, publica na sua conta gratuita da Cloudflare e os dados ficam só com você. Ninguém mais tem acesso a eles, nem quem criou o modelo.
+
+## O que o app faz
+
+- **Resumo do mês:** renda, comprometido e sobra, com meta de uso da renda.
+- **Meu × Casal:** veja só a sua parte ou tudo junto.
+- **Contas divididas:** um lançamento só, com a parte de cada um (50/50 ou qualquer divisão).
+- **Lançamentos privados:** o "dono" pode esconder itens da outra pessoa.
+- **Pago e recebido** por mês, com comemoração ao quitar tudo.
+- **Parcelas e contas fixas** que se repetem nos meses seguintes. Planeje à frente.
+- **Análises:** ritmo do mês, próximos 12 meses, proporção justa entre os dois e peso dos custos fixos.
+- **Funciona como app:** instala no iPhone (Safari) e no Android (site ou APK gerado automaticamente).
+
+## Quanto custa
+
+Nada, no uso normal de um casal. Usa só planos gratuitos: **Cloudflare** (Workers + D1), **Firebase Authentication** (plano Spark) e **GitHub Actions**.
+
+## Como publicar a sua cópia (uns 25 minutos)
+
+Você vai precisar de uma conta no **GitHub**, uma na **Cloudflare** e uma no **Firebase** (a do Google que você já tem).
+
+### 1) Criar a sua cópia
+Clique em **Use this template → Create a new repository**. Pode deixar **privado**. Esta será a sua cópia.
+
+### 2) Firebase (login com Google)
+1. Em <https://console.firebase.google.com> → **Adicionar projeto** (pode desligar o Analytics).
+2. **Authentication → Método de login → Google → Ativar**. Escolha um e-mail de suporte e salve.
+3. **Configurações do projeto → Seus apps → Web (`</>`)**: registre um app. Anote os valores de `apiKey`, `authDomain` e `projectId`.
+
+### 3) Cloudflare
+1. Crie a conta gratuita em <https://dash.cloudflare.com/sign-up>. No primeiro acesso, aceite o subdomínio `workers.dev`.
+2. **Profile → API Tokens → Create Token** → modelo **Edit Cloudflare Workers**. Antes de salvar, adicione a permissão **Account → D1 → Edit**. Copie o token.
+3. Copie também o **Account ID** (em *Workers & Pages*, barra lateral).
+
+> Confira o nome da conta no canto do painel: o token e o Account ID precisam ser **da mesma conta**.
+
+### 4) Segredos e variáveis no GitHub
+Na sua cópia: **Settings → Secrets and variables → Actions**.
+
+Na aba **Secrets** (privados):
+| Nome | Valor |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | o token do passo 3 |
+| `CLOUDFLARE_ACCOUNT_ID` | o Account ID |
+| `ALLOWED_EMAILS` | os e-mails Google autorizados, separados por vírgula. O **primeiro** é o "dono" (único que pode marcar lançamentos como privados) |
+
+Na aba **Variables** (não são segredo):
+| Nome | Valor |
+|---|---|
+| `FIREBASE_API_KEY` | `apiKey` do passo 2 |
+| `FIREBASE_AUTH_DOMAIN` | `authDomain` do passo 2 |
+| `FIREBASE_PROJECT_ID` | `projectId` do passo 2 |
+
+### 5) Publicar
+**Actions → "Couple Bank - publicar e gerar APK" → Run workflow.** Leva uns 2 a 5 minutos.
+No fim, o **endereço do app** aparece no *Resumo* da execução, e o **APK** em *Artifacts*.
+
+### 6) Liberar o login (obrigatório, só uma vez)
+No Firebase: **Authentication → Settings → Authorized domains → Add domain** e adicione o endereço do app, **sem** `https://` (por exemplo `couple-bank.seu-usuario.workers.dev`). Sem isso o Google recusa o login.
+
+### 7) Instalar
+- **iPhone:** abra o endereço no **Safari** → Compartilhar → **Adicionar à Tela de Início**. Entre com o Google dentro do ícone criado.
+- **Android:** use o site do mesmo jeito, ou instale o APK (permitir "fontes desconhecidas"). A cada execução o APK muda de chave: desinstale o antigo antes de instalar o novo.
+
+## Personalizar
+
+Edite **`public/app.config.js`**:
+- **Nome do app** na capa e no título.
+- **Capa com arte própria:** coloque as imagens em `public/img/` e informe em `cover`. Sem isso, o app usa uma capa em degradê com o nome.
+- **Marca do menu** com imagens próprias em `brand`. Sem isso, usa a inicial e o primeiro nome de cada pessoa.
+
+Outros pontos:
+- **Ícones:** troque os arquivos de `public/icons/` (192, 512, maskable 512, apple-touch 180) e `android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`.
+- **Nome do ícone no celular:** `public/manifest.webmanifest` e `android/app/src/main/res/values/app.xml`.
+- **Identificador do app Android:** `app.couplebank.casal` em `android/app/build.gradle` e em `.github/workflows/publicar.yml`.
+
+## Atualizar o app depois
+
+Cada mudança no código vai ao ar rodando o fluxo de novo. O iPhone e o site pegam a versão nova na próxima abertura. Mudanças no banco (pasta `migrations/`) são aplicadas sozinhas, sem perder dados. O APK só precisa ser reinstalado se mudar o nome, o ícone ou o endereço.
+
+## Testar no computador
+
+```bash
+npm install
+npm run migrate:local
+# crie .dev.vars (não vai para o Git):
+#   FIREBASE_PROJECT_ID=seu-projeto
+#   ALLOWED_EMAILS=voce@gmail.com,par@gmail.com
+# e preencha public/firebase-config.js com os dados do Firebase
+npm run dev      # http://localhost:8787
+npm test
+```
+
+## Segurança e privacidade
+
+- O login é só pelo Google. O servidor confere a assinatura do token do Firebase, o projeto e o e-mail na lista `ALLOWED_EMAILS`. Qualquer outra conta é recusada.
+- Os dados ficam no **seu** banco D1 da Cloudflare. Nada é enviado para o autor deste modelo.
+- Sessões duram 30 dias, em cookie `HttpOnly`. O botão **Sair** (no Perfil) encerra a sessão.
+- O que é "privado" é escondido pelo servidor, não só pela tela.
+- Cada casal deve ter a **sua própria instalação**. Não use uma única instalação para várias famílias.
+- O repositório é de código: **não** coloque tokens nem e-mails reais nele. Use sempre os *Secrets*.
+
+## Estrutura
+
+```
+public/        telas do app (HTML, CSS, JS) e ícones
+src/worker.js  API (Cloudflare Workers + D1)
+migrations/    tabelas do banco
+android/       projeto do APK (Trusted Web Activity)
+test/          testes das regras de cálculo e do login
+.github/       fluxo que publica o app e gera o APK
+```
+
+## Licença
+
+MIT. Veja o arquivo `LICENSE`.
