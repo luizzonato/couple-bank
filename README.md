@@ -141,3 +141,13 @@ node -e "const c=require('node:crypto');c.webcrypto.subtle.generateKey({name:'EC
 ```
 
 Copie cada valor para um Secret com o mesmo nome (Settings > Secrets and variables > Actions) e rode o fluxo de publicação. Depois, em **Perfil > Avisos no celular**, cada pessoa liga o interruptor no próprio aparelho. No iPhone só funciona com o app instalado na Tela de Início (iOS 16.4 ou mais novo). O aviso leva só a quantidade de contas, sem nomes nem valores.
+
+## Login no Safari / iPhone (se ficar em loop)
+
+O Safari bloqueia o login do Google quando o Firebase fica num endereço diferente do app. Se acontecer, faça o login passar pelo próprio endereço do app (o Worker já repassa `/__/auth/*` ao Firebase):
+
+1. No GitHub, na variável `FIREBASE_AUTH_DOMAIN`, troque pelo endereço do seu app **sem** `https://` (por exemplo `couple-bank.seu-usuario.workers.dev`).
+2. No **Google Cloud Console** (projeto do Firebase) › APIs e serviços › Credenciais › **Web client (auto created by Google Service)**, adicione:
+   - em *Origens JavaScript autorizadas*: `https://SEU-ENDERECO`
+   - em *URIs de redirecionamento autorizados*: `https://SEU-ENDERECO/__/auth/handler`
+3. Salve (pode levar de 5 minutos a algumas horas) e rode o fluxo de publicação de novo.

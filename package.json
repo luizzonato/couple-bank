@@ -1,6 +1,6 @@
 {
   "name": "couple-bank",
-  "version": "1.5.2",
+  "version": "1.5.4",
   "private": true,
   "description": "Controle financeiro do casal - Cloudflare Workers + D1 (modelo para copiar)",
   "scripts": {
