@@ -2,7 +2,7 @@ import { appConfig } from '/app.config.js';
 import { googleConfigured, preloadGoogle, pendingRedirectToken, googleIdToken, googleSignOut } from '/google.js';
 import { buildExtrato, extratoFileName } from '/extrato.js';
 import {
-  KIND_LABEL, addMonths, currentMonth, monthLabel, summarize, monthsBetween, lastSeenText, dueStatus, dueText, upcomingDues, calendarDays, shareOf, levelOf, goalAlert, paceOfMonth, timeline, fairness, openSplits, fixedWeight, deltaPct, categoryCompare, endingCommitments, assess, simulate, dailyBudget, formatBRL, parseBRL,
+  KIND_LABEL, addMonths, currentMonth, monthLabel, summarize, monthsBetween, lastSeenText, dueStatus, dueText, upcomingDues, dueAlerts, alertSummary, calendarDays, shareOf, levelOf, goalAlert, paceOfMonth, timeline, fairness, openSplits, fixedWeight, deltaPct, categoryCompare, endingCommitments, assess, simulate, dailyBudget, formatBRL, parseBRL,
 } from '/calc.js';
 
 // Segurança: todo texto vindo do usuário entra na tela via textContent (nunca innerHTML).
@@ -143,7 +143,6 @@ async function startApp() {
   fillFormStatics();
   render();
   startPresence();
-  notifyDues();
 }
 
 async function reloadEntries() {
@@ -294,7 +293,8 @@ function renderResumo() {
     h('button', { type: 'button', class: state.scope === 'me' ? 'active' : '', text: 'Meu', onclick: () => { state.scope = 'me'; render(); } }),
     h('button', { type: 'button', class: state.scope === 'couple' ? 'active' : '', text: 'Casal', onclick: () => { state.scope = 'couple'; render(); } }));
 
-  root.replaceChildren(scopeBar, kpiCard(s, scope), hero, dueCard(), trendCard(scope),
+  root.replaceChildren(...[alertBanner()].filter(Boolean), scopeBar, kpiCard(s, scope),
+    h('button', { class: 'btn extra-income-btn', type: 'button', text: '➕ Renda extra', onclick: openExtraIncome }), hero, dueCard(), trendCard(scope),
     coupleCard(), categoryCompareCard(scope), topCard(s), endingCard(scope), sim,
     barsCard('Por cartão / forma de pagamento', s.byMethod, s.committed),
     barsCard('Por categoria', s.byCategory, s.committed, 'desk-hide'));
@@ -522,6 +522,66 @@ async function togglePaid(entry, paid) {
   }
 }
 
+// ---------- Avisos no celular (push) ----------
+
+const b64ToBytes = (b64) => {
+  const raw = atob(b64.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(b64.length / 4) * 4, '='));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+};
+
+async function pushState() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { kind: 'unsupported' };
+  const { key } = await api('/api/push/key');
+  if (!key) return { kind: 'off-server' };
+  if (Notification.permission === 'denied') return { kind: 'denied' };
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  return { kind: sub ? 'on' : 'off', key, reg, sub };
+}
+
+async function enablePush(st) {
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Permissão negada. Libere as notificações nos ajustes do aparelho.');
+  const sub = await st.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(st.key) });
+  await api('/api/push/subscribe', { method: 'POST', body: sub.toJSON() });
+}
+
+async function disablePush(st) {
+  if (st.sub) {
+    await api('/api/push/unsubscribe', { method: 'POST', body: { endpoint: st.sub.endpoint } });
+    await st.sub.unsubscribe();
+  }
+}
+
+function pushCard() {
+  const body = h('div', {}, h('p', { class: 'hint', text: 'Verificando…' }));
+  const card = h('div', { class: 'card' }, h('h3', { text: 'Avisos no celular' }), body);
+  const paint = async () => {
+    let st;
+    try { st = await pushState(); } catch { st = { kind: 'unsupported' }; }
+    const msg = {
+      unsupported: 'Este navegador não permite avisos. No iPhone, instale o app na Tela de Início (Safari › Compartilhar) e abra por lá (iOS 16.4 ou mais novo).',
+      'off-server': 'Os avisos ainda não foram configurados no servidor.',
+      denied: 'As notificações estão bloqueadas neste aparelho. Libere nos ajustes e volte aqui.',
+    }[st.kind];
+    if (msg) { body.replaceChildren(h('p', { class: 'hint', text: msg })); return; }
+    const on = st.kind === 'on';
+    body.replaceChildren(
+      h('label', { class: 'check' },
+        h('input', { type: 'checkbox', checked: on, onchange: async (ev) => {
+          ev.target.disabled = true;
+          try {
+            if (ev.target.checked) { await enablePush(st); await api('/api/push/test', { method: 'POST', body: {} }); toast('Avisos ligados ✓'); } else { await disablePush(st); toast('Avisos desligados'); }
+          } catch (e) { toast(e.message); }
+          paint();
+        } }),
+        h('span', { text: 'Avisar neste aparelho às 8h quando houver contas atrasadas ou vencendo em até 3 dias' })),
+      h('p', { class: 'hint', text: 'O aviso mostra só a quantidade de contas, nunca nomes nem valores.' }));
+  };
+  paint();
+  return card;
+}
+
 // ---------- Vencimentos ----------
 
 function dueCard() {
@@ -541,15 +601,28 @@ function dueCard() {
     body);
 }
 
-// Aviso ao abrir o app: o que está atrasado e o que vence hoje.
-function notifyDues() {
-  const list = upcomingDues(state.entries, state.payments, state.user.id, new Date());
-  const late = list.filter((d) => d.status.state === 'overdue').length;
-  const today = list.filter((d) => d.status.state === 'today').length;
-  const parts = [];
-  if (late) parts.push(`${late} atrasada${late > 1 ? 's' : ''}`);
-  if (today) parts.push(`${today} vence${today > 1 ? 'm' : ''} hoje`);
-  if (parts.length) toast(`⏰ ${parts.join(' e ')}`);
+// Aviso ao abrir o app: banner fixo no Resumo (some ao dispensar, volta no dia seguinte ou se a lista mudar).
+const ALERT_KEY = 'cb-alert-dismissed';
+function alertSignature(alerts) {
+  return `${new Date().toDateString()}|${alerts.items.map((d) => `${d.entry.id}:${d.month}`).join(',')}`;
+}
+function alertDismissed(sig) { try { return localStorage.getItem(ALERT_KEY) === sig; } catch { return false; } }
+
+function alertBanner() {
+  const alerts = dueAlerts(upcomingDues(state.entries, state.payments, state.user.id, new Date()));
+  if (alerts.level === 'none') return null;
+  const sig = alertSignature(alerts);
+  if (alertDismissed(sig)) return null;
+  const title = alertSummary(alerts.items);
+  return h('div', { class: `alert-banner ${alerts.level}`, role: 'alert' },
+    h('div', { class: 'ab-head' },
+      h('b', { text: `⏰ ${title}` }),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Dispensar aviso', text: '✕', onclick: () => {
+        try { localStorage.setItem(ALERT_KEY, sig); } catch { /* sem armazenamento: some só até recarregar */ }
+        render();
+      } })),
+    h('ul', {}, alerts.items.slice(0, 4).map((d) => h('li', { role: 'button', tabindex: '0', onclick: () => openEntry(d.entry) },
+      h('span', { text: d.entry.description }), h('small', { text: dueText(d.status) }), h('b', { text: formatBRL(d.share) })))));
 }
 
 function calendarCard(scope) {
@@ -968,6 +1041,7 @@ function renderPerfil() {
       slider,
       h('p', { class: 'hint', text: 'Dica: quem quer sobrar para guardar costuma usar entre 60% e 70%.' })),
     categoriesCard(),
+    pushCard(),
     h('div', { class: 'card' },
       h('h3', { text: 'Presença' }),
       h('label', { class: 'check' },
@@ -1017,7 +1091,7 @@ const KIND_CFG = {
   expense: { amount: 'Valor', monthsLabel: null, start: 'Mês do gasto', method: true },
   installment: { amount: 'Valor da parcela', monthsLabel: 'Nº de parcelas', monthsRequired: true, start: 'Mês da 1ª parcela', method: true },
   fixed: { amount: 'Valor por mês', monthsLabel: 'Duração (meses)', monthsHint: 'vazio = sem fim', start: 'A partir de', method: true },
-  income: { amount: 'Valor', monthsLabel: 'Duração (meses)', monthsHint: 'vazio = todo mês', start: 'A partir de', method: false },
+  income: { amount: 'Valor', monthsLabel: 'Duração (meses)', monthsHint: 'vazio = todo mês · 1 = renda extra, só neste mês', start: 'A partir de', method: false },
 };
 
 function fillFormStatics() {
@@ -1157,6 +1231,18 @@ function openEntry(entry) {
   f.split_on.checked = payer === 'both';
   setKind(entry ? entry.kind : 'expense');
   $('#entry-dialog').showModal();
+}
+
+// Atalho "Renda extra": abre o formulário já como renda de um mês só (duração 1) no mês que está na tela.
+function openExtraIncome() {
+  openEntry(null);
+  setKind('income');
+  const f = $('#entry-form');
+  f.months.value = '1';
+  f.description.value = 'Renda extra';
+  $('#entry-title').textContent = 'Renda extra (só neste mês)';
+  f.amount.focus();
+  f.amount.select();
 }
 
 $('#entry-close').addEventListener('click', () => $('#entry-dialog').close());

@@ -47,6 +47,7 @@ Na aba **Secrets** (privados):
 | `CLOUDFLARE_API_TOKEN` | o token do passo 3 |
 | `CLOUDFLARE_ACCOUNT_ID` | o Account ID |
 | `ALLOWED_EMAILS` | os e-mails Google autorizados, separados por vírgula. O **primeiro** é o "dono" (único que pode marcar lançamentos como privados) |
+| `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY` (opcionais) | par de chaves dos **avisos no celular** (8h, contas atrasadas ou vencendo em até 3 dias). Gere com o comando abaixo; sem elas o app funciona normal, só sem avisos. Troque também o `VAPID_SUBJECT` em `wrangler.jsonc` pelo endereço do seu app |
 
 Na aba **Variables** (não são segredo):
 | Nome | Valor |
@@ -130,3 +131,13 @@ test/          testes das regras de cálculo e do login
 ## Licença
 
 MIT. Veja o arquivo `LICENSE`.
+
+## Avisos no celular (opcional)
+
+Gere o par de chaves **uma vez** e guarde nos Secrets do GitHub (a privada nunca vai para o código):
+
+```bash
+node -e "const c=require('node:crypto');c.webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign']).then(async k=>{const j=await c.webcrypto.subtle.exportKey('jwk',k.privateKey);const pub=Buffer.concat([Buffer.from([4]),Buffer.from(j.x,'base64url'),Buffer.from(j.y,'base64url')]).toString('base64url');console.log('VAPID_PUBLIC_KEY='+pub);console.log('VAPID_PRIVATE_KEY='+j.d)})"
+```
+
+Copie cada valor para um Secret com o mesmo nome (Settings > Secrets and variables > Actions) e rode o fluxo de publicação. Depois, em **Perfil > Avisos no celular**, cada pessoa liga o interruptor no próprio aparelho. No iPhone só funciona com o app instalado na Tela de Início (iOS 16.4 ou mais novo). O aviso leva só a quantidade de contas, sem nomes nem valores.
