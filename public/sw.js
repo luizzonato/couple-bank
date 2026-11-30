@@ -1,6 +1,6 @@
 // Service worker mínimo: abre o app mesmo sem rede (a "casca"). Dados financeiros nunca ficam em cache.
-const CACHE = 'couplebank-v8';
-const SHELL = ['/', '/styles.css', '/app.js', '/calc.js', '/google.js', '/firebase-config.js', '/app.config.js', '/icons/icon.svg'];
+const CACHE = 'couplebank-v9';
+const SHELL = ['/', '/styles.css', '/app.js', '/calc.js', '/version.js', '/google.js', '/firebase-config.js', '/app.config.js', '/icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
